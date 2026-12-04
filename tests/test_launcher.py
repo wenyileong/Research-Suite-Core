@@ -123,7 +123,8 @@ def test_lab_arguments(tmp_path):
     assert tl.tool_args("rulebench", project=project) == []
 
 
-@pytest.mark.skipif(not __import__("shutil").which("sh"), reason="needs a POSIX shell")
+@pytest.mark.skipif(__import__("sys").platform == "win32" or not __import__("shutil").which("sh"),
+                    reason="needs a POSIX shell script as the stand-in tool; Windows runs only .exe files")
 def test_launch_passes_arguments_without_a_shell(tmp_path):
     out = tmp_path / "args.txt"
     prog = make_program(tmp_path / "tool")
