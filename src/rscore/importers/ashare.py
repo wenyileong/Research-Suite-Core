@@ -68,6 +68,24 @@ class Review:
     rows: int = 0
 
 
+#: Notes an import can attach to its report, by code, in English. Reports carry the codes with their
+#: parameters (``note_codes``) so that each program can show them in its own language; ``notes`` keeps the
+#: English text for programs that only read text. The window's Chinese texts are in ``launcher.i18n``.
+NOTES_EN = {
+    "not_pseudonymised": "The release is not pseudonymised; natural persons are still excluded on import.",
+    "assume_consolidated": "Revenue with no stated consolidation scope was treated as consolidated "
+                           "(--assume-consolidated).",
+    "revenue_unverified": "Revenue resting on a single candidate cannot be cross-checked here; treat it as "
+                          "unverified until reviewed in A-share Company Intelligence.",
+    "actual_controllers_not_stored": "{n} actual controller(s) not stored: they control indirectly, and only "
+                                     "direct relations are stored.",
+    "suggestions_accepted": "Holder jurisdictions suggested from names were accepted (--accept-suggestions).",
+    "unmasked_person_names": "{n} natural-person name(s) in the release were not pseudonymised. They were excluded "
+                             "here and are not repeated in any report, but the release itself should not be "
+                             "shared until it is regenerated.",
+}
+
+
 @dataclass
 class ImportReport:
     release: str = ""
@@ -77,7 +95,13 @@ class ImportReport:
     review: dict[str, Review] = field(default_factory=dict)
     revenue_review: list[tuple[str, str, str]] = field(default_factory=list)  # security code, year, candidates
     notes: list[str] = field(default_factory=list)
+    note_codes: list[dict[str, Any]] = field(default_factory=list)
     unmasked_person_names: int = 0
+
+    def note(self, code: str, **params: Any) -> None:
+        """Attach a note by code; its English text is kept alongside for programs that read only text."""
+        self.note_codes.append({"code": code, "params": params})
+        self.notes.append(NOTES_EN[code].format(**params))
 
     def reject(self, table: str, row_id: str, reason: str) -> None:
         self.rejected[(table, reason)] += 1
@@ -96,6 +120,7 @@ class ImportReport:
             "review_revenue": len(self.revenue_review),
             "unmasked_person_names": self.unmasked_person_names,
             "notes": self.notes,
+            "note_codes": self.note_codes,
         }
 
 
@@ -207,7 +232,7 @@ class _Importer:
             "extraction_method": f"{sw.get('name', 'A-share Company Intelligence')} {sw.get('version', '')}".strip(),
         }
         if not m.get("pseudonymisation", {}).get("applied"):
-            self.report.notes.append("The release is not pseudonymised; natural persons are still excluded on import.")
+            self.report.note("not_pseudonymised")
         for c in _read_csv(self.folder, "companies"):
             self.companies[c["id"]] = c
 
@@ -498,11 +523,9 @@ class _Importer:
                 "entity_id": eid, "period": period, "operating_revenue": value,
                 "currency": r.get("currency") or "CNY", "consolidation": consolidation, "source_id": src})
         if self.opt.assume_consolidated:
-            self.report.notes.append("Revenue with no stated consolidation scope was treated as consolidated "
-                                     "(--assume-consolidated).")
+            self.report.note("assume_consolidated")
         if self.financials:
-            self.report.notes.append("Revenue resting on a single candidate cannot be cross-checked here; treat it as "
-                                     "unverified until reviewed in A-share Company Intelligence.")
+            self.report.note("revenue_unverified")
 
     def add_relation(self, rid: str, holder: str, held: str, rtype: str, fraction: float | None,
                      valid_from: str | None, src: str) -> None:
@@ -519,8 +542,7 @@ class _Importer:
         sources = [s for k, s in self.sources.items() if k in used_sources]
         actual = self.report.imported.pop("actual_controllers_not_stored", 0)
         if actual:
-            self.report.notes.append(f"{actual} actual controller(s) not stored: they control indirectly, and only "
-                                     "direct relations are stored.")
+            self.report.note("actual_controllers_not_stored", n=actual)
         for table, rows in (("sources", sources), ("entities", list(self.entities.values())),
                             ("ownership", list(self.ownership.values())),
                             ("entity_financials", [row for _, row in self.financials.values()])):
@@ -528,12 +550,9 @@ class _Importer:
                 self.store.insert(table, rows, replace=True)
             self.report.imported[table] = len(rows)
         if self.opt.accept_suggestions:
-            self.report.notes.append("Holder jurisdictions suggested from names were accepted (--accept-suggestions).")
+            self.report.note("suggestions_accepted")
         if self.report.unmasked_person_names:
-            self.report.notes.append(
-                f"{self.report.unmasked_person_names} natural-person name(s) in the release were not pseudonymised. "
-                "They were excluded here and are not repeated in any report, but the release itself should not be "
-                "shared until it is regenerated.")
+            self.report.note("unmasked_person_names", n=self.report.unmasked_person_names)
 
 
 def import_release(store: Store, folder: str | Path, options: Options | None = None) -> ImportReport:

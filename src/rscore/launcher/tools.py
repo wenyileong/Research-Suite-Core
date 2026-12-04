@@ -43,6 +43,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         key="lab",
         exe_names=("taxnetlab.exe",),
+        registry=("Software\\InternationalTaxNetworkLab", "InstallDir"),
         local_install_dirs=("Programs/International Tax Network Lab",),
         colour="#10B981",
         repository="https://github.com/wenyileong/international-tax-network-lab",
@@ -162,15 +163,16 @@ def candidates(tool: Tool, *, base: Path, local_appdata: Path | None) -> list[tu
     for folder in folders:
         for name in tool.exe_names:
             out.append((folder / name, "beside"))
-    if local_appdata is not None:
-        for rel in tool.local_install_dirs:
-            for name in tool.exe_names:
-                out.append((local_appdata / rel / name, "installed"))
+    # The folder the installer recorded comes before the usual install folder, which is only a guess.
     if tool.registry:
         folder = _registry_dir(*tool.registry)
         if folder is not None:
             for name in tool.exe_names:
                 out.append((folder / name, "registry"))
+    if local_appdata is not None:
+        for rel in tool.local_install_dirs:
+            for name in tool.exe_names:
+                out.append((local_appdata / rel / name, "installed"))
     return out
 
 
@@ -194,8 +196,24 @@ class LaunchError(RuntimeError):
     pass
 
 
-def launch(path: Path) -> subprocess.Popen:
-    """Start a tool in its own folder, detached from the launcher. Console tools get their own window."""
+#: Suite language code to the tag the Lab accepts on ``--language``.
+LAB_LANGUAGES = {"en": "en-GB", "zh-Hans": "zh-Hans"}
+
+
+def tool_args(key: str, *, language: str = "en", project: Path | None = None) -> list[str]:
+    """Command-line arguments that hand the suite's state to a tool. Only the Lab takes any: it opens the
+    current project (``--import``) in the suite's language (``--language``)."""
+    if key != "lab":
+        return []
+    args = ["--language", LAB_LANGUAGES.get(language, "en-GB")]
+    if project is not None and Path(project).exists():
+        args = ["--import", str(Path(project).resolve()), *args]
+    return args
+
+
+def launch(path: Path, args: list[str] | tuple[str, ...] = ()) -> subprocess.Popen:
+    """Start a tool in its own folder, detached from the launcher, with any arguments given. Console tools
+    get their own window. Arguments are passed as a list, never through a shell."""
     if not is_program(path):
         raise LaunchError(f"not a program file: {path}")
     kwargs: dict = {"cwd": str(path.parent), "close_fds": True}
@@ -204,6 +222,6 @@ def launch(path: Path) -> subprocess.Popen:
     else:
         kwargs["start_new_session"] = True
     try:
-        return subprocess.Popen([str(path)], **kwargs)
+        return subprocess.Popen([str(path), *args], **kwargs)
     except OSError as exc:
         raise LaunchError(str(exc)) from exc

@@ -24,7 +24,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from rscore import SCHEMA_GENERATION, __version__, demo, services
 from rscore.launcher import tools as tl
-from rscore.launcher.i18n import reason_text, text
+from rscore.launcher.i18n import reason_text, report_notes, text
 
 BG, SURFACE, INK, MUTED, LINE = "#FAFAFB", "#FFFFFF", "#1C1F2A", "#6B7280", "#E7E8EC"
 ACCENT, ACCENT_DARK, ACCENT_SOFT = "#4F46E5", "#4338CA", "#EEF0FF"
@@ -156,6 +156,11 @@ class App:
         tv.tag_configure("error", foreground=ERROR)
         tv.tag_configure("done", foreground=OK)
         return tv
+
+    def tool_args(self, key: str) -> list[str]:
+        """Arguments that open a tool on the current project, in the window's language."""
+        return tl.tool_args(key, language=self.settings.language,
+                            project=self.project.path if self.project else None)
 
     def say(self, message: str, colour: str = MUTED) -> None:
         self.status.configure(text=message, fg=colour)
@@ -383,7 +388,7 @@ class ToolsPage(Page):
         if not found:
             return
         try:
-            tl.launch(found.path)
+            tl.launch(found.path, self.app.tool_args(key))
         except tl.LaunchError as exc:
             self.app.error(self.t("launch_failed", name=self.t(f"{key}_name"), error=exc))
             return
@@ -616,7 +621,7 @@ class ImportPage(Page):
             nxt = tk.Frame(self.result, bg=BG)
             nxt.pack(fill="x", pady=(8, 0))
             a.button(nxt, self.t("go_review", n=waiting), lambda: a.show("review"), "primary").pack(side="left")
-        for note in data.get("notes", []):
+        for note in report_notes(a.settings.language, data):
             a.label(self.result, "• " + note, 9, fg=WARN, wrap=760).pack(fill="x", pady=(4, 0))
         if data["rejected"]:
             box = tk.Frame(self.result, bg=SURFACE, highlightthickness=1, highlightbackground=LINE)
@@ -922,7 +927,7 @@ class LabPage(Page):
         found = tl.find(tl.TOOLS_BY_KEY["lab"], a.settings, base=a.base, local_appdata=a.local_appdata)
         if found:
             try:
-                tl.launch(found.path)
+                tl.launch(found.path, a.tool_args("lab"))
                 a.say(self.t("started", name=self.t("lab_name")), OK)
             except tl.LaunchError as exc:
                 a.error(self.t("launch_failed", name=self.t("lab_name"), error=exc))

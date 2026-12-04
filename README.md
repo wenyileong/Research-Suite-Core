@@ -16,7 +16,7 @@ The core adopts the Lab's data conventions unchanged (fractions, ISO 3166-1 alph
 
 ## Status
 
-Version 0.4.0 covers Phase 1, most of Phase 2 and the Phase 3 importer, all usable from the window.
+Version 0.5.0 covers Phase 1, most of Phase 2 and the Phase 3 importer, all usable from the window, and hands the current project to the Lab.
 
 | Phase | Status |
 | --- | --- |
@@ -58,14 +58,14 @@ Version 0.4.0 covers Phase 1, most of Phase 2 and the Phase 3 importer, all usab
 | Import | Imports an A-share release in the background, with the assumptions as explained options, and shows what came in and what was set aside and why. *Try the invented example data* works without a release. |
 | Review | Lists the holders and places that need a jurisdiction, with suggestions and a searchable picker; choices are saved in the project and the release is imported again. Lists revenue figures that disagree. |
 | Data | Browses ownership, control and revenue, searchable; double-click a row to open its source document. |
-| Lab and snapshots | Exports the data in the Lab's format and opens the Lab; takes, lists and verifies snapshots. |
+| Lab and snapshots | Exports the data in the Lab's format, with an `export.json` recording its provenance, and opens the Lab on the current project in the window's language; takes, lists and verifies snapshots. |
 | Check | Re-checks the whole project and lists errors and warnings. |
 
 A project keeps its reports, review choices, Lab exports and snapshots in a folder beside it (`<project>_files`). The rules that keep the window complete as the suite grows are in [`docs/interface_guidelines.md`](docs/interface_guidelines.md).
 
 The icon (`packaging/icon/research_suite.svg`) shows three nodes for the suite's three levels of analysis, joined to a hub for the shared core: red for firms (A-share Company Intelligence), green for networks (the Lab) and amber for regimes (JAF Rule Bench), on the Lab's indigo. `packaging/icon/make_icon.py` redraws every size from that design (it needs Pillow, a development-only dependency).
 
-**Getting the exe.** GitHub builds it on a Windows runner: in the repository's Actions tab, choose *build-windows*, then *Run workflow*, and download the `ResearchSuite-windows` zip from the finished run. Pushing a tag such as `v0.4.0` also starts a build, and every build also leaves its zip on the `windows-build` branch. To build on your own Windows computer instead, run `build_windows.bat` (Python 3.11 or later from python.org); the result is in `release\`.
+**Getting the exe.** GitHub builds it on a Windows runner: in the repository's Actions tab, choose *build-windows*, then *Run workflow*, and download the `ResearchSuite-windows` zip from the finished run. Pushing a tag such as `v0.5.0` also starts a build, and every build also leaves its zip on the `windows-build` branch. To build on your own Windows computer instead, run `build_windows.bat` (Python 3.11 or later from python.org); the result is in `release\`.
 
 To run the window from source: `python -m rscore.launcher` (with `src` on the Python path).
 

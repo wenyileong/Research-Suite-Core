@@ -99,3 +99,57 @@ def test_no_dashes_in_interface_text():
     for table in i18n.STRINGS.values():
         for value in table.values():
             assert "\u2014" not in value and "\u2013" not in value
+
+
+def test_registry_comes_before_the_usual_install_folder(tmp_path, monkeypatch):
+    lab = tl.TOOLS_BY_KEY["lab"]
+    assert lab.registry == ("Software\\InternationalTaxNetworkLab", "InstallDir")
+    local = tmp_path / "local"
+    make_program(local / "Programs" / "International Tax Network Lab" / "taxnetlab.exe")
+    recorded = make_program(tmp_path / "D" / "Lab" / "taxnetlab.exe")
+    monkeypatch.setattr(tl, "_registry_dir", lambda key, value: recorded.parent)
+    found = tl.find(lab, tl.Settings(), base=tmp_path / "suite", local_appdata=local, platform="linux")
+    assert found == tl.Found(recorded, "registry")
+
+
+def test_lab_arguments(tmp_path):
+    project = tmp_path / "study.sqlite"
+    assert tl.tool_args("lab", language="zh-Hans") == ["--language", "zh-Hans"]
+    assert tl.tool_args("lab", language="en", project=project) == ["--language", "en-GB"]  # not created yet
+    project.write_bytes(b"")
+    assert tl.tool_args("lab", language="en", project=project) == [
+        "--import", str(project.resolve()), "--language", "en-GB"]
+    assert tl.tool_args("scraper", language="zh-Hans", project=project) == []
+    assert tl.tool_args("rulebench", project=project) == []
+
+
+@pytest.mark.skipif(not __import__("shutil").which("sh"), reason="needs a POSIX shell")
+def test_launch_passes_arguments_without_a_shell(tmp_path):
+    out = tmp_path / "args.txt"
+    prog = make_program(tmp_path / "tool")
+    prog.write_text(f'#!/bin/sh\nfor a in "$@"; do echo "$a" >> "{out}"; done\n')
+    tl.launch(prog, ["--import", str(tmp_path / "a b; echo no.sqlite"), "--language", "zh-Hans"]).wait(10)
+    assert out.read_text().splitlines() == ["--import", str(tmp_path / "a b; echo no.sqlite"), "--language",
+                                            "zh-Hans"]
+
+
+def test_every_language_has_every_note():
+    from rscore.importers import ashare
+    placeholders = re.compile(r"{(\w+)}")
+    assert set(i18n.NOTES_EN) == set(ashare.NOTES_EN)
+    for lang in tl.LANGUAGES:
+        table = i18n.NOTES[lang]
+        assert set(table) == set(i18n.NOTES_EN), lang
+        for code, value in table.items():
+            assert set(placeholders.findall(value)) == set(placeholders.findall(i18n.NOTES_EN[code])), (lang, code)
+            assert "—" not in value and "–" not in value
+
+
+def test_report_notes():
+    new = {"notes": ["ignored"], "note_codes": [{"code": "unmasked_person_names", "params": {"n": 2}},
+                                                {"code": "not_pseudonymised", "params": {}}]}
+    assert i18n.report_notes("zh-Hans", new)[0].startswith("该发布中有2个")
+    assert i18n.report_notes("en", new)[1].startswith("The release is not pseudonymised")
+    assert i18n.report_notes("zh-Hans", {"notes": ["An old English note"]}) == ["An old English note"]
+    assert i18n.note_text("zh-Hans", "some_future_note") == "some future note"
+    assert "?" in i18n.note_text("en", "unmasked_person_names", {})

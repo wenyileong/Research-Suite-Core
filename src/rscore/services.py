@@ -12,6 +12,7 @@ belonging to a project travels with it.
 from __future__ import annotations
 
 import csv
+import hashlib
 import datetime as _dt
 import json
 import webbrowser
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from rscore import export, jurisdictions, places, snapshot
+from rscore import SCHEMA_GENERATION, __version__, export, jurisdictions, places, snapshot
 from rscore import schema as sc
 from rscore.importers import ashare
 from rscore.store import Store
@@ -218,12 +219,42 @@ def open_url(url: str | None) -> bool:
 
 
 # ------------------------------------------------------------------ Lab and snapshots
+EXPORT_MANIFEST = "export.json"
+
+
 def export_lab(project: Project, folder: str | Path | None = None) -> Path:
+    """Write the Lab's CSV files and, beside them, ``export.json`` recording where they came from (project,
+    release, import settings, store content and core version), so that provenance survives the folder being
+    moved away from its project. The Lab reads only the CSV files."""
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(folder) if folder else project.files / "lab_exports" / stamp
     with project.open() as store:
         export.lab_dataset(store, out)
+        content_id = snapshot.snapshot_id(store)
+    report_dir = latest_report(project)
+    report = json.loads((report_dir / "import_report.json").read_text(encoding="utf-8")) if report_dir else {}
+    settings = report_settings(report_dir) if report_dir else {}
+    manifest = {
+        "format": "research-suite-lab-export",
+        "format_version": 1,
+        "created_utc": _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat(),
+        "software": f"research-suite-core {__version__}",
+        "schema_generation": SCHEMA_GENERATION,
+        "project": {"name": project.name, "path": str(project.path.resolve())},
+        "store_content_id": content_id,
+        "release": report.get("release") or None,
+        "import_report": report_dir.name if report_dir else None,
+        "import_settings": settings or None,
+        "files": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(out.glob("*.csv"))},
+        "hash_rule": "SHA-256 of each CSV file's bytes; store_content_id as in snapshot manifests",
+    }
+    (out / EXPORT_MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return out
+
+
+def read_export_manifest(folder: str | Path) -> dict[str, Any]:
+    p = Path(folder) / EXPORT_MANIFEST
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def take_snapshot(project: Project, note: str | None = None, folder: str | Path | None = None) -> Path:

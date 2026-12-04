@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (4 December 2026)
+
+The suite side of the Lab's integration proposals (`docs/SUITE_INTEGRATION.md` in the Lab).
+
+- Finding the Lab: the folder its installer records in the registry (`HKCU\Software\InternationalTaxNetworkLab\InstallDir`) is now read, and for every tool the recorded folder comes before the usual install folder, which is only a guess.
+- Opening the Lab: *Open the Lab* (Tools page and Lab page) passes the current project with `--import` and the window's language with `--language` (`en-GB` or `zh-Hans`), so the Lab opens on the same project in the same language. Arguments are passed as a list, never through a shell.
+- Lab exports: an `export.json` beside the CSV files records the project, the release and import settings it came from, the store's content identifier, the core version and schema generation, and a SHA-256 hash of each CSV file, so provenance survives the folder being moved. The Lab reads only the CSV files, so earlier Lab versions are unaffected.
+- Import notes: reports now carry `note_codes` (a code and parameters per note) beside the English `notes`, and the Import page shows them in English or Simplified Chinese. Reports from earlier versions still show their English notes.
+- Tests that every note has a text in every language with the same placeholders, that arguments reach a launched tool intact, that the registry is read before the usual install folder, and that `export.json` matches the files written.
+- 118 tests.
+
 ## 0.4.0 (24 October 2026)
 
 - The launcher becomes the suite's workspace: a sidebar of seven pages (Tools, Project, Import, Review, Data, Lab and snapshots, Check), each with a line on what it is for, in English and Simplified Chinese.

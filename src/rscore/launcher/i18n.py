@@ -7,6 +7,8 @@ the same placeholders, and that every key the window uses exists.
 
 from __future__ import annotations
 
+from rscore.importers import ashare as _ashare
+
 _TABLES_EN = {
     "entities": "Entities", "ownership": "Ownership and control", "entity_financials": "Revenue",
     "sources": "Sources", "jurisdictions": "Jurisdictions", "jurisdiction_aliases": "Place-name aliases",
@@ -152,7 +154,7 @@ EN = {
     "select_row_first": "Select a row first.", "no_source_url": "This row's source has no web address.",
     # lab page
     "lab_section": "International Tax Network Lab",
-    "lab_help": "Writes the project's sources, jurisdictions, entities, ownership and revenue in the Lab's own format, then opens the folder. In the Lab, import that folder as a dataset.",
+    "lab_help": "Writes the project's sources, jurisdictions, entities, ownership and revenue in the Lab's own format, with an export.json recording where they came from, then opens the folder. Open the Lab opens it on this project, in the language chosen here.",
     "export_lab": "Export for the Lab", "open_lab": "Open the Lab",
     "lab_written": "Written to {path}", "lab_done": "Exported for the Lab.",
     "lab_not_found": "The Lab was not found on this computer: install it, or use Locate on the Tools page.",
@@ -261,7 +263,7 @@ ZH_HANS = {
     "rows_shown": "{n} 行", "source_hint": "双击某行可打开其来源",
     "select_row_first": "请先选择一行。", "no_source_url": "该行的来源没有网址。",
     "lab_section": "国际税收网络实验室",
-    "lab_help": "按实验室的格式写出项目的来源、法域、主体、持股与营业收入，并打开该文件夹。在实验室中将该文件夹作为数据集导入。",
+    "lab_help": "按实验室的格式写出项目的来源、法域、主体、持股与营业收入，并附上记录其出处的export.json，然后打开该文件夹。“打开实验室”会以本项目、按此处所选语言打开实验室。",
     "export_lab": "导出供实验室使用", "open_lab": "打开实验室",
     "lab_written": "已写入 {path}", "lab_done": "已导出供实验室使用。",
     "lab_not_found": "本机未找到实验室：请安装，或在“工具”页点击“定位”。",
@@ -315,7 +317,20 @@ REASONS_ZH = {
     "observation_date_missing": "未提供日期",
 }
 
+#: Import report notes, by code. The English texts live with the importer, which writes them into reports.
+NOTES_EN = dict(_ashare.NOTES_EN)
+NOTES_ZH = {
+    "not_pseudonymised": "该发布未做假名化处理；导入时仍会排除自然人。",
+    "assume_consolidated": "未注明合并口径的营业收入已按合并口径处理（--assume-consolidated）。",
+    "revenue_unverified": "仅有单一候选值的营业收入无法在此交叉核对；在A股公司情报中复核之前，请视为未经核实。",
+    "actual_controllers_not_stored": "{n}个实际控制人未保存：其控制为间接控制，而本系统只保存直接关系。",
+    "suggestions_accepted": "已采纳根据名称推测的股东所属法域（--accept-suggestions）。",
+    "unmasked_person_names": "该发布中有{n}个自然人姓名未做假名化处理。这些姓名在此已被排除，也不会出现在任何报告中，"
+                             "但在重新生成该发布之前，不应分享该发布本身。",
+}
+
 STRINGS = {"en": EN, "zh-Hans": ZH_HANS}
+NOTES = {"en": NOTES_EN, "zh-Hans": NOTES_ZH}
 REASONS = {"en": REASONS_EN, "zh-Hans": REASONS_ZH}
 
 
@@ -326,3 +341,28 @@ def text(language: str, key: str, **values: object) -> str:
 
 def reason_text(language: str, reason: str) -> str:
     return REASONS.get(language, REASONS_EN).get(reason, REASONS_EN.get(reason, reason.replace("_", " ")))
+
+
+def note_text(language: str, code: str, params: dict | None = None) -> str:
+    """A report note in the given language; an unknown code is shown as it stands."""
+    template = NOTES.get(language, NOTES_EN).get(code) or NOTES_EN.get(code)
+    if template is None:
+        return code.replace("_", " ")
+    try:
+        return template.format(**(params or {}))
+    except (KeyError, IndexError, ValueError):
+        return NOTES_EN.get(code, code).format_map(_Blank(params or {}))
+
+
+class _Blank(dict):
+    def __missing__(self, key: str) -> str:
+        return "?"
+
+
+def report_notes(language: str, data: dict) -> list[str]:
+    """The notes of an import report as text in the given language. Reports from before 0.5.0 carry only
+    English text, which is shown as it stands."""
+    codes = data.get("note_codes")
+    if codes:
+        return [note_text(language, c.get("code", ""), c.get("params")) for c in codes]
+    return list(data.get("notes", []))

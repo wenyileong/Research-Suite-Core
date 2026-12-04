@@ -63,6 +63,11 @@ def test_lab_snapshot_check(project, release):
     services.run_import(project, release)
     out = services.export_lab(project)
     assert (out / "ownership.csv").exists()
+    m = services.read_export_manifest(out)
+    assert m["format"] == "research-suite-lab-export" and m["project"]["name"] == "study"
+    assert m["release"] and m["import_settings"]["release_folder"].endswith("example_release")
+    assert set(m["files"]) == {p.name for p in out.glob("*.csv")} and "ownership.csv" in m["files"]
+    assert m["store_content_id"] and m["software"].startswith("research-suite-core ")
     folder = services.take_snapshot(project, "first")
     assert services.verify_snapshot(folder) == []
     snaps = services.list_snapshots(project)
@@ -74,3 +79,10 @@ def test_lab_snapshot_check(project, release):
 def test_open_url_refuses_non_web():
     assert services.open_url("file:///C:/Windows/system32/calc.exe") is False
     assert services.open_url(None) is False
+
+
+def test_import_notes_carry_codes(project, release):
+    res = services.run_import(project, release, assume_consolidated=True)
+    data = res.report.as_dict()
+    codes = [n["code"] for n in data["note_codes"]]
+    assert "assume_consolidated" in codes and len(data["notes"]) == len(codes)
